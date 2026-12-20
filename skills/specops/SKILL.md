@@ -365,6 +365,10 @@ For each hit: a `planned` plan may need its scope, approach, or validation revis
 - `scripts/specops next [--include-in-progress] [--slugs-only] [--dir <path>]` — Plans ordered by readiness — ready (deps met, nothing awaited) first, then awaiting-external and blocked, with what unblocks the most work on top.
 - `scripts/specops dag [--direction TB|LR|BT|RL] [--fence] [--include-cancelled] [--dir <path>]` — Mermaid graph of the plans DAG, nodes styled by status, external blockers dashed.
 
+### Decisions
+
+- `scripts/specops decisions [--status proposed|accepted|superseded] [--dir <path>]` — List the decision records in specs/decisions/ and check them: ids are unique, every governs path exists, and each supersession links both ways.
+
 ### Session
 
 - `scripts/specops setup hooks [--scope user|project] [--dir <path>]` — Install (or repair) the SessionStart hook that loads this repo's plans dashboard at the start of every agent session. Default scope is project.
