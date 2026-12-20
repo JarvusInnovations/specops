@@ -28,6 +28,8 @@ Conduct an exhaustive audit comparing everything in `specs/` against the actual 
    - Principles — from `principles.md` and any `## Principles` sections in specs. These are the project's philosophy written down: decisive cross-cutting rules ("always favor X over Y when they conflict"), not enumerated cases. Capture each one; you'll check whether the implementation honors it.
    - Any other specified behavior
 
+   **`specs/decisions/` is the exception.** Those files are decision records: the reasoning behind a choice and the options that were rejected. They do not state desired behavior, so do not audit the implementation against them, and never report a rejected option or a superseded record as a gap. Use them only to understand why a rule exists. If a record states current behavior that its governed spec does not, report that as a spec finding: the rule belongs in the spec.
+
 ### Phase 2: Review Commits Since Last Release
 
 1. Identify the most recent release tag and review all commits since then:

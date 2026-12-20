@@ -1,6 +1,6 @@
 ---
 name: specops
-description: Spec-driven development workflow where specs are the source of truth, paired with a plan protocol for tracking work-in-flight as a micro-DAG. Use this skill whenever starting new features, planning implementation, writing specs, reviewing code against specs, working in or with a `plans/` directory, closing out a plan, or when the user mentions "spec", "specs/", "spec-first", "plans/", "plan protocol", "closeout commit", or asks how something should work or what to work on next. Also use when creating a new project that will use this development methodology, or when onboarding someone to a spec-driven codebase.
+description: Spec-driven development workflow where specs are the source of truth, paired with a plan protocol for tracking work-in-flight as a micro-DAG. Use this skill whenever starting new features, planning implementation, writing specs, reviewing code against specs, working in or with a `plans/` directory, closing out a plan, or when the user mentions "spec", "specs/", "spec-first", "plans/", "plan protocol", "closeout commit", "decision record", "specs/decisions/", or asks how something should work or what to work on next. Also use when the user is weighing options or alternatives while planning, so the reasoning gets captured as a decision record. Also use when creating a new project that will use this development methodology, or when onboarding someone to a spec-driven codebase.
 ---
 
 # Spec-Driven Development (SpecOps)
@@ -28,7 +28,7 @@ Code without a corresponding spec is unspecified behavior — it may exist for p
 
 ### The branch and PR are framed around the implementation — never spec-only
 
-**Do not open a spec-only or plan-only PR.** When work starts, open **one branch and one PR named for the feature that will ship**, and *start* it with the `docs(specs):` commit(s) and the plan file so the contract can be reviewed early (a draft PR is fine). Then the implementation commits land on the same branch, the closeout commit lands last, and the PR merges **only when the plan is complete**. The reviewer sees the contract, the conformance evidence, and the plan's validation in one place, ordered so the spec still leads.
+**Do not open a spec-only or plan-only PR.** When work starts, open **one branch and one PR named for the feature that will ship**, and *start* it with any [decision record](#decision-records-the-reasoning-behind-a-choice), the `docs(specs):` commit(s) and the plan file so the contract can be reviewed early (a draft PR is fine). Then the implementation commits land on the same branch, the closeout commit lands last, and the PR merges **only when the plan is complete**. The reviewer sees the contract, the conformance evidence, and the plan's validation in one place, ordered so the spec still leads.
 
 This is the default for every chunk of work in a specops project. The only standalone spec PRs are a [draft planning PR](#where-in-development-specs-live-the-draft-planning-pr) for a *batch* of specs whose design is still being negotiated (and even that merges together with its plan set), a [proposal plan](references/plans-protocol.md#proposal-plans) gated on an external party, and a spec diff so large it would drown the implementation diff. If none of those applies and you are about to open a PR with no implementation in its future, stop: you are about to create a second backlog. Full lifecycle: [references/plans-protocol.md § The feature branch](references/plans-protocol.md#the-feature-branch).
 
@@ -107,8 +107,10 @@ specs/
 │   └── <endpoint>.md
 ├── screens/               # One file per screen/route
 │   └── <screen-name>.md
-└── behaviors/             # Cross-cutting rules that span multiple screens
-    └── <behavior>.md
+├── behaviors/             # Cross-cutting rules that span multiple screens
+│   └── <behavior>.md
+└── decisions/             # Decision records: the reasoning behind a choice, frozen once accepted
+    └── NNNN-<slug>.md
 ```
 
 **principles.md** — the project's philosophy written down as principles: the decisive, cross-cutting rules that resolve micro-decisions no enumerated rule reaches. Distinct from `architecture.md` (concrete tech and structure choices) — principles are the value judgments that pick a side when two reasonable implementations conflict. A principle local to one screen or behavior lives in that spec's `## Principles` section; `principles.md` holds the ones that apply everywhere — and feature specs reference those down into their own `## Principles` sections.
@@ -118,6 +120,32 @@ specs/
 **behaviors/** — rules that span multiple screens. When a screen spec says "completion fraction", the completion behavior spec defines how it's calculated.
 
 **api/** — the contract between client and server. Both sides implement to these specs.
+
+**decisions/** — one file per question explored. The options that were weighed, the one that won, and why the others lost. These are not specs: they never state current behavior. See [Decision records](#decision-records-the-reasoning-behind-a-choice).
+
+## Decision records: the reasoning behind a choice
+
+A spec says what is true now and is rewritten in place. A plan says what work will be done and freezes as a build record. The exploring that comes before both (the options laid out, the reasoning that picked one) fits in neither. Without a home, a rejected option leaves no trace and a later agent proposes it again.
+
+That home is a **decision record**: `specs/decisions/NNNN-slug.md`, one per question explored.
+
+| You have | It goes in |
+| --- | --- |
+| A rule about what must be true now | The spec |
+| A stance that resolves cases no rule lists | A principle, in the spec or `principles.md` |
+| The options weighed, why one won, why the others lost | A decision record |
+| One rejected option with a one-line reason | The spec, beside the rule: "Not X, because Y." |
+| The work to bring the code to the spec | The plan |
+
+The rules that matter most:
+
+- **Write one only when it earns its place.** Real alternatives were weighed and a reasonable implementer might later propose a rejected one; or the decision spans several specs; or it is a decision not to build something. A choice with no live alternative gets no record. A small case gets the one-line "Not X, because Y" in the spec.
+- **Capture it in the moment.** The exploring happens in conversation during planning. Draft the record then, at `status: proposed`, while the detail is still in the session, and have the human review it. If you do not write it then, it does not get written.
+- **One home per fact.** A record never states current behavior. Where a record and a spec disagree, the spec wins.
+- **Frozen once accepted.** A changed mind is a new record that supersedes the old one. The old one is never edited beyond the flip to `superseded`.
+- **Linked in one line.** The governed spec rule (or `## Principles` entry) and the plan's Approach each link to the record.
+
+The full protocol (frontmatter, body template, lifecycle, superseding, a worked example) is in [references/decisions-protocol.md](references/decisions-protocol.md). **Read it the moment options start being weighed in a planning conversation**, before you write the spec change.
 
 ## Spec file templates
 
@@ -228,7 +256,7 @@ Any screen, behavior, or API spec may also carry an optional `## Principles` sec
 
 When implementing a feature or fixing a bug:
 
-1. **Read the relevant spec first.** Every screen, endpoint, and behavior has a spec file. Read it before writing code.
+1. **Read the relevant spec first.** Every screen, endpoint, and behavior has a spec file. Read it before writing code. Where a rule links to a decision record, read the record before proposing a different approach: your idea may be an option that was already weighed and rejected.
 2. **The spec answers "what", not "how".** It says what data appears, what actions exist, what rules apply. It does not dictate widget trees or class hierarchies.
 3. **If the spec is ambiguous, clarify the spec** — don't guess and code. Propose a spec amendment.
 4. **If the spec is wrong, fix the spec** — don't work around it in code.
@@ -241,12 +269,13 @@ First decide what *kind* of work this is — it changes whether a plan comes now
 All of it happens on **one branch and one PR framed around the feature that will ship**, opened at the start and merged once, with the plan complete (the full lifecycle is in [references/plans-protocol.md § The feature branch](references/plans-protocol.md#the-feature-branch)):
 
 1. Branch off the integration branch, named for the feature — not for the spec
-2. Write or update the spec files first, as `docs(specs):` commit(s) at the head of the branch
-3. Author the plan that brings code to the spec — scope, the specs it implements, dependencies, validation criteria (for this one-bounded-feature case, draft the spec change and its plan in tandem and present both for acceptance before building)
-4. Open the PR now, as a draft, titled for the feature. It holds only the spec and plan so far; that is the point — the contract gets reviewed before the code exists, on the PR that will carry the code
-5. Implement to match the spec, on the same branch
-6. Verify the running software matches the spec, then close the plan out in the last commit — it freezes as the record of what got built
-7. Mark the PR ready. The reviewer reads the spec diff as the contract, then the implementation against it, then the plan's validation evidence — one review, one merge
+2. If planning weighed real alternatives, write the decision record(s) first, as the first commit(s) on the branch. Draft them during the planning conversation, not after it. Load [references/decisions-protocol.md](references/decisions-protocol.md) for the trigger and the template. Most small features have none, and that is fine
+3. Write or update the spec files, as `docs(specs):` commit(s) at the head of the branch. Link each rule a record shaped to that record in one line
+4. Author the plan that brings code to the spec — scope, the specs it implements, dependencies, validation criteria (for this one-bounded-feature case, draft the spec change and its plan in tandem and present both for acceptance before building). Its Approach links to the records too
+5. Open the PR now, as a draft, titled for the feature. It holds only the records, spec and plan so far; that is the point — the contract gets reviewed before the code exists, on the PR that will carry the code
+6. Implement to match the spec, on the same branch
+7. Verify the running software matches the spec, then close the plan out in the last commit — it freezes as the record of what got built
+8. Mark the PR ready. The reviewer reads the decision records for the reasoning, the spec diff as the contract, then the implementation against it, then the plan's validation evidence — one review, one merge
 
 Never open a PR whose only contents will ever be specs and plans (see [The branch and PR are framed around the implementation](#the-branch-and-pr-are-framed-around-the-implementation--never-spec-only)). The exceptions — a [draft planning PR](#where-in-development-specs-live-the-draft-planning-pr) for a batch still being designed, a proposal plan, a spec diff that would drown the implementation diff — are named there.
 
@@ -254,7 +283,7 @@ Never open a PR whose only contents will ever be specs and plans (see [The branc
 
 The invariant that keeps a `specs/` tree auditable: **every spec on the main branch is either implemented or carries a committed plan.** Under that invariant, spec auditing stays meaningful — a Table-1 "specified but not implemented" finding is always either expected motion (a plan exists; cite it) or a genuine violation. Without it, the auditor can't tell a gap the team is driving toward from a sketch someone parked, and its gap tables decay into noise.
 
-So a spec whose desired state is **still being negotiated** doesn't merge. It lives on a **draft planning PR** — a branch holding the in-development spec (and eventually its plan set) that converts from draft and merges only when the finalized spec(s) and the plan(s) to implement them ride together. The PR body carries the countdown: design questions still open, companion specs to amend, plans to author.
+So a spec whose desired state is **still being negotiated** doesn't merge. It lives on a **draft planning PR** — a branch holding the in-development spec (and eventually its plan set) that converts from draft and merges only when the finalized spec(s) and the plan(s) to implement them ride together. The PR body carries the countdown: design questions still open, companion specs to amend, plans to author. A design arc is where most option-weighing happens, so its [decision records](#decision-records-the-reasoning-behind-a-choice) ride this PR as its first commits, each written while its question is live and ahead of the spec it shaped.
 
 Why a draft PR beats a `status: draft` marker on the main branch:
 
@@ -282,16 +311,19 @@ Compare the implementation against the spec, not against your own ideas of how i
 
 ### ALWAYS: watch for decisions and principles that belong in a spec
 
+**The rule goes in a spec. The reasoning goes in a decision record.** When a decision came out of weighing real alternatives, write both: the spec states what is now true, and a [decision record](#decision-records-the-reasoning-behind-a-choice) holds the options and why the others lost. Draft the record right then, from the conversation. When there was no real alternative, the spec change alone is enough.
+
 This is a standing responsibility, not a phase you enter and leave. While doing *any* work — implementing, debugging, reviewing, or just talking a problem through with the user — **stay alert for the moment a key decision gets made or a principle gets resolved** (the project's philosophy crystallizing into a rule you could write down). These moments are easy to miss because they feel like progress, not like spec work:
 
 - The user explains *why* they want something a certain way, revealing a principle that will govern future decisions.
 - A trade-off gets settled in conversation ("always favor X over Y when they conflict").
+- Options get laid out and one gets picked, or the user decides *not* to build something. That is a decision record as well as a spec change.
 - You hit an unspecified case, pick an answer, and that answer implies a general rule.
 - A review comment establishes a convention the whole codebase should follow.
 - A "we'll always / we'll never" sentiment surfaces — almost always a principle in disguise.
 - **You write — or notice — the same (or a barely-reworded) principle in a second spec.** Duplication across specs is the loudest promotion signal there is: the principle has outgrown any one spec. Don't leave two copies to drift apart. Lift it to `principles.md` once, then replace both copies with `## Principles` references to that single entry (see [Encode the philosophy](#encode-the-philosophy-not-just-the-enumerated-rules)). Watch for *similar*, not just identical — two specs that each say "favor the field user over the desk analyst" in different words are the same principle.
 
-When you notice one, **stop and surface it**: name the decision, say whether it reads as an enumerated rule or a principle, and propose exactly where it should be operationalized — defaulting to the most specific spec it governs (a screen/behavior/API spec's rules or its `## Principles` section), and reaching for `principles.md` only when it's genuinely project-wide (see [Encode the philosophy](#encode-the-philosophy-not-just-the-enumerated-rules)). Then make (or propose) that spec change through the normal spec-first flow before it evaporates.
+When you notice one, **stop and surface it**: name the decision, say whether it reads as an enumerated rule or a principle, and propose exactly where it should be operationalized — defaulting to the most specific spec it governs (a screen/behavior/API spec's rules or its `## Principles` section), and reaching for `principles.md` only when it's genuinely project-wide (see [Encode the philosophy](#encode-the-philosophy-not-just-the-enumerated-rules)). Then make (or propose) that spec change through the normal spec-first flow before it evaporates. If alternatives were weighed, draft the decision record in the same motion and show it to the user for review.
 
 The bar for flagging: **if a decision would change how a *future* implementer resolves a micro-decision, it belongs in a spec.** If it only affected this one line, let it go.
 
@@ -318,7 +350,7 @@ pr: 42                   # set at closeout
 ---
 ```
 
-A plan's body has a fixed template: **Scope**, **Implements**, **Approach**, **Validation** (load-bearing checkbox list — converts "in-progress" to "done"), **Risks / unknowns**, **Notes** (populated at closeout), **Follow-ups** (populated at closeout).
+A plan's body has a fixed template: **Scope**, **Implements**, **Approach** (which links, in one line, to any decision records that shaped it), **Validation** (load-bearing checkbox list — converts "in-progress" to "done"), **Risks / unknowns**, **Notes** (populated at closeout), **Follow-ups** (populated at closeout).
 
 The full protocol — frontmatter schema, body template, status lifecycle, branch updates, the closeout-commit ritual, the Follow-ups taxonomy (Issue / Deferred to plan / Tracked as / None), and the deferral-absorption rule — is in [references/plans-protocol.md](references/plans-protocol.md). Read it before authoring, implementing, or closing out a plan.
 
@@ -365,6 +397,10 @@ For each hit: a `planned` plan may need its scope, approach, or validation revis
 - `scripts/specops next [--include-in-progress] [--slugs-only] [--dir <path>]` — Plans ordered by readiness — ready (deps met, nothing awaited) first, then awaiting-external and blocked, with what unblocks the most work on top.
 - `scripts/specops dag [--direction TB|LR|BT|RL] [--fence] [--include-cancelled] [--dir <path>]` — Mermaid graph of the plans DAG, nodes styled by status, external blockers dashed.
 
+### Decisions
+
+- `scripts/specops decisions [--status proposed|accepted|superseded] [--dir <path>]` — List the decision records in specs/decisions/ and check them: ids are unique, every governs path exists, and each supersession links both ways.
+
 ### Session
 
 - `scripts/specops setup hooks [--scope user|project] [--dir <path>]` — Install (or repair) the SessionStart hook that loads this repo's plans dashboard at the start of every agent session. Default scope is project.
@@ -373,9 +409,9 @@ For each hit: a `planned` plan may need its scope, approach, or validation revis
 
 <!-- END GENERATED: command-reference -->
 
-Run with no command (`scripts/specops`) for the current repo's plans dashboard — a readiness summary, what's in progress, what's ready, what's blocked, and the last few plans completed (their dates read from git history, when the repo is a git checkout). Hygiene warnings (dangling deps, a `status: blocked` plan with nothing recorded as blocking it) are surfaced on stdout where the agent will see them.
+Run with no command (`scripts/specops`) for the current repo's plans dashboard — a readiness summary, what's in progress, what's ready, what's blocked, and the last few plans completed (their dates read from git history, when the repo is a git checkout). Hygiene warnings (dangling deps, a `status: blocked` plan with nothing recorded as blocking it) are surfaced on stdout where the agent will see them. When the repo has decision records, the dashboard also shows a one-line count of them and their warnings: a `governs` path that does not exist, a supersession that does not link both ways, a duplicate id. `scripts/specops decisions` lists the records.
 
-The CLI is a **thin determinism layer over a files-first workflow**: it computes readiness, ordering, the dependency graph, and warnings *across all plan files* — work an agent can't reliably do by eye. To read or edit a single plan, open its file directly; there is deliberately no `view`/`show` command.
+The CLI is a **thin determinism layer over a files-first workflow**: it computes readiness, ordering, the dependency graph, and warnings *across all plan files* — work an agent can't reliably do by eye. To read or edit a single plan or decision record, open its file directly; there is deliberately no `view`/`show` command.
 
 It ships as a self-contained bundle at `scripts/specops.mjs` (invoked through the `scripts/specops` shim), runs on `node ≥ 20` with no `npm install` and no `node_modules`, and is rebuilt from the TypeScript in `src/cli/` with `bun run build`. Run `scripts/specops setup hooks` once in a repo to load the plans dashboard into every agent session automatically.
 
@@ -395,9 +431,9 @@ Then:
 2. Write `specs/README.md` documenting the workflow and directory layout
 3. Write `specs/architecture.md` with foundational tech decisions
 4. Write `specs/principles.md` capturing the principles you already hold — your project philosophy written down as decisive "always favor X over Y" trade-offs that should steer every implementer. Seed it with what you know now; it grows as decisions get resolved (see [keeping specs alive](#keeping-specs-alive))
-5. For each feature area, create the relevant spec files before coding
+5. For each feature area, create the relevant spec files before coding. Create `specs/decisions/` when the first decision record is written, not before
 6. Add the specops hook to the project's CLAUDE.md (see [The CLAUDE.md hook](#the-claudemd-hook) below) — this is the always-loaded steer that gets agents to the skill and the plan protocol
-7. Establish the convention: a PR that changes behavior carries its `docs(specs):` commits first, then the plan, then the implementation, then the closeout — one branch, merged with the plan complete (see [references/plans-protocol.md § The feature branch](references/plans-protocol.md#the-feature-branch))
+7. Establish the convention: a PR that changes behavior carries any decision records first, then its `docs(specs):` commits, then the plan, then the implementation, then the closeout — one branch, merged with the plan complete (see [references/plans-protocol.md § The feature branch](references/plans-protocol.md#the-feature-branch))
 8. Set up the spec drift auditor (see below)
 9. Set up the plans protocol (see below)
 
@@ -421,9 +457,14 @@ The **specops** skill carries the full methodology — invoke it (the skill trig
 - **Never a spec-only PR.** Open the branch and PR for the *feature*, start it with the
   `docs(specs):` commits and the plan (draft PR is fine), add the implementation on the same
   branch, and merge only when the plan is complete.
+- **Write down the options you weigh.** When planning weighs real alternatives, draft a
+  decision record in `specs/decisions/` during that conversation, before the spec change,
+  and have the human review it. It holds the reasoning and the rejected options; the spec
+  holds the rule. Read a rule's linked record before proposing to change the rule. No
+  real alternative, no record.
 - **`plans/` is the planning system — not your built-in plan mode.** Every chunk of work
   lands as a file in `plans/` that freezes to `done` as the durable record of what got
-  built. One feature branch carries spec → plan → code → closeout and merges with the plan
+  built. One feature branch carries decision record → spec → plan → code → closeout and merges with the plan
   complete; the issue tracker, not `plans/`, is the backlog. Don't let an ephemeral plan
   substitute for a plan file, and don't skip it for "small" changes. (Classic trap: an
   ad-hoc plan of "write spec X, then build it" that ends with neither a reviewed spec nor a
@@ -475,4 +516,5 @@ Specs rot when they diverge from reality. Prevent this by:
 - Periodically auditing specs against the running software
 - Treating spec-code divergence as a bug, not technical debt
 - Having agents read specs before implementing, which creates a natural feedback loop when specs are wrong
+- Writing a decision record when options are weighed, so the reasoning and the rejected options outlive the session and nobody re-argues a settled question
 - Capturing decisions and principles *as they're resolved* (see [ALWAYS: watch for decisions and principles that belong in a spec](#always-watch-for-decisions-and-principles-that-belong-in-a-spec)) — most of a project's durable judgment gets resolved mid-task, and a spec only stays alive if that judgment lands in it instead of in a scrollback

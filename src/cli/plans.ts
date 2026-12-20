@@ -27,7 +27,7 @@ export interface Plan {
   pr: number | null;
 }
 
-function readFrontmatter(filePath: string): string | null {
+export function readFrontmatter(filePath: string): string | null {
   const text = readFileSync(filePath, "utf8");
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match) return null;
@@ -67,7 +67,7 @@ function parseBlockList(block: string, key: string): string[] | null {
   return items;
 }
 
-function parseList(block: string, key: string): string[] {
+export function parseList(block: string, key: string): string[] {
   const inline = parseInlineList(block, key);
   if (inline !== null) return inline;
   const blockList = parseBlockList(block, key);
