@@ -59,7 +59,7 @@ agent/IDE integration).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Spec leads, or spec is a scaffold?** | Leads; stays authoritative for the system's life | Generates code; "living" in theory, forward-pipeline in practice | Launchpad; not enforced after the first build | Leads; canonical source of truth | Scaffold; code becomes truth, docs archived | Leads — executable contract code must satisfy | Neither — a log of *why*, not a spec of *what* |
 | **Timeless spec vs. temporal motion** | Hard split: specs frozen by review, plan freezes on merge | Tiered (spec/plan/tasks) but per-feature, no freeze-as-record | Conflated — tasks live in the same folder, no archive | Split: canonical specs + changes archived on merge (no dependency DAG) | Collapsed into one corpus, then discarded | Timeless only; no plan/work layer | Immutable point-in-time records; truth is the chain |
-| **Principles / "why" as first-class** | Decisive `principles.md`, referenced *down* into each spec | Yes — binding "constitution" | Yes — durable steering files | Yes — `project.md` conventions | Yes — `project-context.md` | No — concrete scenarios only | The original home for *why*, but frozen as a log |
+| **Principles / "why" as first-class** | Decisive `principles.md`, referenced *down* into each spec; decision records hold the options weighed | Yes — binding "constitution" | Yes — durable steering files | Yes — `project.md` conventions | Yes — `project-context.md` | No — concrete scenarios only | The original home for *why*, but frozen as a log |
 | **Drift as a bug** | Yes — dedicated spec-drift auditor agent | Partial — manual consistency gates | Weak — manual reconcile on request | Weak — structural validation only | Reframed as context-collapse; epic sharding | Strongest — divergence fails the build | None — silent staleness |
 | **Tooling weight** | Zero-dep drop-in skill (markdown + `node` CLI) | CLI install + project scaffold | Heaviest — VS Code fork + account + credits | npm CLI + scaffold; mature/packaged | Heaviest framework — personas, workflows, packs | Framework + maintained step-definition glue | Lightest — just markdown files |
 | **Built for many agents on one shared spec** | Yes — micro-decisions against one persistent spec | Mostly linear single-agent pipeline | Gated single spec; parallel *execution* fan-out | Parallel changes via folder isolation | Multi-agent role *relay* with handoffs | Human "three amigos"; predates agents | Humans documenting for future humans |
@@ -364,6 +364,11 @@ description of what should be true *now*.
   instructions.
 - **Stronger than specops at:** lightness, and being the original first-class home for
   rationale/"why" as a durable artifact.
+- **What specops takes from them:** its decision records (`specs/decisions/`) borrow the
+  ADR shape: one question per file, frozen once accepted, a changed mind is a new record
+  that supersedes the old one. The difference is scope. A specops record never states
+  current behavior and is not a general architecture log. It holds only the options
+  weighed and why the others lost, and the spec stays the one home for what is true now.
 
 Sources: <https://martinfowler.com/bliki/ArchitectureDecisionRecord.html> · <https://adr.github.io/> ·
 <https://www.industrialempathy.com/posts/design-docs-at-google/>

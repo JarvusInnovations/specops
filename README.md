@@ -31,6 +31,8 @@ Spec-only PRs are not a thing here. The two cases where an unfinished plan sits 
 | **Read by** | People, to decide what's next | Agents, every time they touch that area; people, when they need the agreed behavior | Agents and reviewers while the work is open; nobody after it freezes |
 | **Lives** | Until closed | For the life of the system | Frozen at merge |
 
+The reasoning behind a choice has its own home. When planning weighs real alternatives, the agent drafts a **decision record** in `specs/decisions/` during the conversation: the options, what each buys and costs, the one that won, and why the others lost. It is frozen once accepted, and the spec rule it shaped links to it. A later agent that thinks of a rejected option finds it was already weighed.
+
 A spec carries its own **why**: decisive principles, written down in `specs/principles.md` and referenced into the specs they govern, so the cases no rule enumerated get resolved the way the author would have. And **spec↔code drift is a bug, not debt**: when the two diverge the spec is the authority until a review says otherwise, and a drift auditor keeps them honest.
 
 ## If you're a person on a specops project
@@ -39,7 +41,7 @@ A spec carries its own **why**: decisive principles, written down in `specs/prin
 
 **You were asked to review a PR.** Read it in the order it was built:
 
-1. The `docs(specs):` commit(s). This is the contract. Is this what we want to be true? Argue here, not in the code.
+1. Any decision records in `specs/decisions/`, then the `docs(specs):` commit(s). The records say which options were weighed and why one won; the spec diff is the contract. Is this what we want to be true? Argue here, not in the code.
 2. The implementation, checked against the spec rather than against your own preference. If you'd have built it differently but it conforms, that's a spec conversation, not a review block.
 3. The plan's **Validation** checklist in the `chore(plans): mark <slug> done` commit at the tip. Every ticked box is a claim the author verified; ask for evidence where it isn't obvious. Unticked boxes should say why.
 
@@ -84,6 +86,7 @@ skills/specops/scripts/specops                    # dashboard: ready / blocked /
 skills/specops/scripts/specops next               # full readiness breakdown (ready / awaiting / blocked)
 skills/specops/scripts/specops next --slugs-only  # ready slugs, one per line (scripting)
 skills/specops/scripts/specops dag --fence        # Mermaid graph of the DAG
+skills/specops/scripts/specops decisions          # list and check the decision records in ./specs/decisions
 skills/specops/scripts/specops setup hooks        # install or repair the SessionStart dashboard hook (project scope)
 ```
 
@@ -114,10 +117,11 @@ Branch from `develop` and open your PR against `develop`. `main` is the release 
 | --- | --- |
 | [`skills/specops/SKILL.md`](skills/specops/SKILL.md) | The skill itself: philosophy, how to write specs (including encoding principles), the spec directory structure, how agents use specs, and the feature-PR lifecycle. |
 | [`skills/specops/references/plans-protocol.md`](skills/specops/references/plans-protocol.md) | The full plan protocol: the feature branch, frontmatter schema, body template, status lifecycle, the closeout commit, and the Follow-ups taxonomy. |
+| [`skills/specops/references/decisions-protocol.md`](skills/specops/references/decisions-protocol.md) | The decision record protocol: when to write one, the frontmatter and body template, the lifecycle, superseding, and a worked example. |
 | [`skills/specops/references/parallel-execution-protocol.md`](skills/specops/references/parallel-execution-protocol.md) | How to execute a batch of plans as dependency-gated waves of isolated subagents with a review/merge gate. |
 | [`skills/specops/references/spec-drift-auditor.md`](skills/specops/references/spec-drift-auditor.md) | Agent definition (for `.claude/agents/`) that audits `specs/` against the implementation. |
 | [`skills/specops/references/audit-spec-drift.md`](skills/specops/references/audit-spec-drift.md) | Slash-command definition (for `.claude/commands/`) that launches the auditor. |
-| [`skills/specops/scripts/specops`](skills/specops/scripts/specops) | The `specops` CLI: a self-contained, committed bundle (`specops.mjs`) that queries the plans DAG. |
+| [`skills/specops/scripts/specops`](skills/specops/scripts/specops) | The `specops` CLI: a self-contained, committed bundle (`specops.mjs`) that queries the plans DAG and checks the decision records. |
 | [`src/cli/`](src/cli/) | TypeScript source for the CLI; `bun run build` bundles it. *Repo-only, not installed.* |
 | [`docs/spec-driven-landscape.md`](docs/spec-driven-landscape.md) | How specops compares with Spec Kit, Kiro, OpenSpec, BMAD, BDD, ADRs, and the work-tracking tools: a comparison chart plus the per-tool reasoning and sources. *Repo-only, not installed.* |
 

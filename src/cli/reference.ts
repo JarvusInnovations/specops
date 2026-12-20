@@ -32,6 +32,15 @@ export const COMMAND_GROUPS: CommandGroup[] = [
     ],
   },
   {
+    group: "Decisions",
+    commands: [
+      {
+        usage: "decisions [--status proposed|accepted|superseded] [--dir <path>]",
+        summary: "List the decision records in specs/decisions/ and check them: ids are unique, every governs path exists, and each supersession links both ways.",
+      },
+    ],
+  },
+  {
     group: "Session",
     commands: [
       {

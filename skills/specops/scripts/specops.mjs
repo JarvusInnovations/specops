@@ -1045,6 +1045,120 @@ function recentlyDone(plansDir, doneSlugs, limit) {
   return results;
 }
 
+// src/cli/decisions.ts
+import { existsSync as existsSync2, readdirSync as readdirSync2, statSync as statSync2 } from "node:fs";
+import { basename as basename3, dirname, join as join2, resolve as resolve2 } from "node:path";
+var VALID_DECISION_STATUSES = ["proposed", "accepted", "superseded"];
+var FILENAME = /^(\d{4})-[a-z0-9][a-z0-9-]*$/;
+function refId(ref) {
+  const m = ref.match(/^(\d+)/);
+  return m ? m[1].padStart(4, "0") : ref;
+}
+function parseScalar2(block, key) {
+  const m = block.match(new RegExp(`^${key}:[ \\t]*(.*?)[ \\t]*$`, "m"));
+  if (!m) return null;
+  const value = m[1].replace(/^["']|["']$/g, "");
+  return value === "" || value === "null" || value === "~" ? null : value;
+}
+function parseListOrScalar(block, key) {
+  const list = parseList(block, key);
+  if (list.length > 0) return list;
+  const scalar = parseScalar2(block, key);
+  if (scalar === null || scalar === "[]") return [];
+  return [scalar];
+}
+function parseDecision(filePath) {
+  const fm = readFrontmatter(filePath);
+  if (fm === null) return null;
+  const slug = basename3(filePath, ".md");
+  const m = slug.match(/^(\d+)-/);
+  return {
+    id: m ? m[1] : "",
+    slug,
+    file: filePath,
+    status: parseScalar2(fm, "status") || "unknown",
+    date: parseScalar2(fm, "date"),
+    supersedes: parseListOrScalar(fm, "supersedes"),
+    supersededBy: parseScalar2(fm, "superseded_by"),
+    governs: parseList(fm, "governs")
+  };
+}
+function decisionsDirExists(dir) {
+  return existsSync2(dir) && statSync2(dir).isDirectory();
+}
+function decisionsDirFor(plansDir) {
+  return join2(dirname(resolve2(plansDir)), "specs", "decisions");
+}
+function loadDecisions(dir, root = resolve2(dir, "..", "..")) {
+  const decisions = [];
+  const warnings = [];
+  if (!decisionsDirExists(dir)) return { decisions, warnings };
+  const entries = readdirSync2(dir).filter((n) => n.endsWith(".md")).filter((n) => n !== "README.md").filter((n) => !n.startsWith("_")).sort();
+  for (const name of entries) {
+    const decision = parseDecision(join2(dir, name));
+    if (decision === null) {
+      warnings.push(`${name}: no YAML frontmatter, skipping`);
+      continue;
+    }
+    if (!FILENAME.test(decision.slug)) {
+      warnings.push(`${decision.slug}: filename is not NNNN-slug.md (four digits, then a kebab-case slug)`);
+    }
+    if (!VALID_DECISION_STATUSES.includes(decision.status)) {
+      warnings.push(`${decision.slug}: unknown status "${decision.status}"`);
+    }
+    decisions.push(decision);
+  }
+  const byId = /* @__PURE__ */ new Map();
+  for (const d of decisions) {
+    if (!d.id) continue;
+    const key = refId(d.id);
+    byId.set(key, [...byId.get(key) ?? [], d]);
+  }
+  for (const [id, group] of byId) {
+    if (group.length > 1) {
+      warnings.push(`decision id ${id} is used by ${group.length} records: ${group.map((d) => d.slug).join(", ")}`);
+    }
+  }
+  const find = (ref) => byId.get(refId(ref))?.[0];
+  for (const d of decisions) {
+    for (const path of d.governs) {
+      const file = path.split("#")[0];
+      if (!existsSync2(resolve2(root, file))) {
+        warnings.push(`${d.slug}: governs "${path}" which does not exist`);
+      }
+    }
+  }
+  for (const d of decisions) {
+    if (d.status === "superseded") {
+      if (!d.supersededBy) {
+        warnings.push(`${d.slug}: status: superseded with no superseded_by`);
+      } else {
+        const successor = find(d.supersededBy);
+        if (!successor) {
+          warnings.push(`${d.slug}: superseded_by "${d.supersededBy}" which has no record`);
+        } else if (!successor.supersedes.some((ref) => refId(ref) === refId(d.id))) {
+          warnings.push(`${d.slug}: superseded_by ${successor.slug}, whose supersedes does not point back`);
+        }
+      }
+    } else if (d.supersededBy) {
+      warnings.push(`${d.slug}: has superseded_by but status is "${d.status}", not superseded`);
+    }
+    for (const ref of d.supersedes) {
+      const old = find(ref);
+      if (!old) {
+        warnings.push(`${d.slug}: supersedes "${ref}" which has no record`);
+      } else if (old.status !== "superseded" && d.status === "accepted") {
+        warnings.push(`${d.slug}: supersedes ${old.slug}, which is still "${old.status}"`);
+      }
+    }
+  }
+  return { decisions, warnings };
+}
+function decisionsSummary(decisions) {
+  const count = (status2) => decisions.filter((d) => d.status === status2).length;
+  return `${count("accepted")} accepted \xB7 ${count("proposed")} proposed \xB7 ${count("superseded")} superseded`;
+}
+
 // src/cli/commands/home.ts
 var RECENT_DONE_LIMIT = 3;
 async function homeCommand(args) {
@@ -1110,13 +1224,19 @@ async function homeCommand(args) {
       )
     );
   }
-  if (a.warnings.length) {
-    blocks.push(renderLines("warnings", a.warnings));
+  const d = loadDecisions(decisionsDirFor(dir));
+  if (d.decisions.length) {
+    blocks.push(renderObject({ decisions: decisionsSummary(d.decisions) }));
+  }
+  const warnings = [...a.warnings, ...d.warnings];
+  if (warnings.length) {
+    blocks.push(renderLines("warnings", warnings));
   }
   blocks.push(
     renderHelp([
       `Run \`${cli} next\` for the full readiness breakdown`,
       `Run \`${cli} dag --fence\` to visualize the dependency graph`,
+      ...d.decisions.length || d.warnings.length ? [`Run \`${cli} decisions\` to list the decision records`] : [],
       `Run \`${cli} --help\` to see the full command list, or \`${cli} <command> --help\` for usage on any command`
     ])
   );
@@ -1344,12 +1464,8 @@ async function dagCommand(args) {
   return renderOutput2([diagram, renderLines("warnings", warnings)]);
 }
 
-// src/cli/commands/setup.ts
-import { readFileSync as readFileSync2, writeFileSync, mkdirSync } from "node:fs";
-import { homedir as homedir4 } from "node:os";
-import { dirname, join as join2, resolve as resolve2 } from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
-import { execSync } from "node:child_process";
+// src/cli/commands/decisions.ts
+import { resolve as resolve3 } from "node:path";
 
 // src/cli/flags.ts
 var FLAG_START = /^--?[A-Za-z]/;
@@ -1419,7 +1535,95 @@ function shellQuote(arg) {
   return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
+// src/cli/commands/decisions.ts
+var COMMAND = "specops decisions";
+var FLAG_SPEC = { value: ["dir", "status"] };
+var DECISIONS_HELP = `usage: specops decisions [decisions-dir] [flags]
+
+Lists the decision records in specs/decisions/ and checks them. A decision
+record holds the reasoning behind a choice: the options weighed and why one won.
+The list is oldest first: id, slug, status, date, the specs it governs, and
+what it supersedes or was superseded by.
+
+Checks (reported under warnings):
+  every governs path exists
+  a superseded record names a successor that exists and whose supersedes
+    points back
+  record ids are unique
+
+flags:
+  --dir <path>      decisions directory (default ./specs/decisions; also positional)
+  --status <status> list only proposed, accepted or superseded records
+  --help
+
+To read a record, open its file. See references/decisions-protocol.md.
+
+examples:
+  specops decisions
+  specops decisions --status accepted`;
+async function decisionsCommand(args) {
+  const { positionals, flags } = parseFlags(COMMAND, args, FLAG_SPEC);
+  if (positionals.length > 1) {
+    throw new AxiError(`Unexpected argument: ${positionals[1]}`, "VALIDATION_ERROR", [
+      `Run \`${cliInvocation()} decisions --help\` for usage`
+    ]);
+  }
+  const dirFlag = flags.dir;
+  const dir = resolve3(typeof dirFlag === "string" ? dirFlag : positionals[0] ?? "./specs/decisions");
+  const status2 = typeof flags.status === "string" ? flags.status : void 0;
+  if (status2 !== void 0 && !VALID_DECISION_STATUSES.includes(status2)) {
+    throw new AxiError(`Unknown status: ${status2}`, "VALIDATION_ERROR", [
+      `Valid statuses: ${VALID_DECISION_STATUSES.join(", ")}`
+    ]);
+  }
+  if (!decisionsDirExists(dir)) {
+    return renderOutput2([
+      renderObject({ decisions: `no decisions directory at ${collapseHome2(dir)}` }),
+      renderHelp([
+        "Write the first record as specs/decisions/0001-<slug>.md when a real choice between options comes up (see references/decisions-protocol.md)"
+      ])
+    ]);
+  }
+  const { decisions, warnings } = loadDecisions(dir);
+  if (decisions.length === 0 && warnings.length === 0) {
+    return renderOutput2([
+      renderObject({ decisions: `0 decision records in ${collapseHome2(dir)}` }),
+      renderHelp(["Records are named NNNN-slug.md (see references/decisions-protocol.md)"])
+    ]);
+  }
+  const shown = status2 ? decisions.filter((d) => d.status === status2) : decisions;
+  const blocks = [renderObject({ summary: decisionsSummary(decisions) })];
+  if (shown.length) {
+    blocks.push(
+      renderList(
+        "decisions",
+        shown.map((d) => ({
+          id: d.id,
+          slug: d.slug,
+          status: d.status,
+          date: d.date,
+          governs: d.governs.length ? d.governs.join("; ") : "none",
+          supersedes: d.supersedes.length ? d.supersedes.join("; ") : null,
+          superseded_by: d.supersededBy
+        }))
+      )
+    );
+  } else if (status2) {
+    blocks.push(renderObject({ decisions: `0 records with status ${status2}` }));
+  }
+  if (warnings.length) {
+    blocks.push(renderLines("warnings", warnings));
+  }
+  blocks.push(renderHelp(["To read a record, open its file under specs/decisions/"]));
+  return renderOutput2(blocks);
+}
+
 // src/cli/commands/setup.ts
+import { readFileSync as readFileSync2, writeFileSync, mkdirSync } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { dirname as dirname2, join as join3, resolve as resolve4 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { execSync } from "node:child_process";
 var SETUP_HELP = `usage: specops setup hooks           [--scope user|project] [--dir <path>]
        specops setup hooks status    [--scope user|project] [--dir <path>]
        specops setup hooks uninstall [--scope user|project] [--dir <path>]
@@ -1445,11 +1649,11 @@ install it in ~/.claude/settings.json for every session instead.
 `;
 var MARKER = "specops";
 var TIMEOUT_SECONDS = 10;
-var COMMAND = "setup hooks";
+var COMMAND2 = "setup hooks";
 var TOPICS = ["hooks"];
 var ACTIONS = ["status", "uninstall"];
 var SCOPES = ["user", "project"];
-var FLAG_SPEC = {
+var FLAG_SPEC2 = {
   value: ["scope", "dir"],
   deprecated: {
     "--global": "--global is not a flag of this command; use --scope user",
@@ -1458,7 +1662,7 @@ var FLAG_SPEC = {
   }
 };
 function call(action, flags) {
-  const parts = [cliInvocation(), COMMAND];
+  const parts = [cliInvocation(), COMMAND2];
   if (action) parts.push(action);
   if (flags.scope) parts.push("--scope", shellQuote(flags.scope));
   if (flags.dir) parts.push("--dir", shellQuote(flags.dir));
@@ -1489,7 +1693,7 @@ function gitRoot() {
 }
 function projectBase(flags) {
   const dir = stringFlag(flags, "dir");
-  if (dir) return resolve2(dir);
+  if (dir) return resolve4(dir);
   const root = gitRoot();
   if (root) return root;
   throw new AxiError(
@@ -1515,10 +1719,10 @@ function parseScope(flags, action) {
 }
 function settingsPath(scope, flags) {
   const base = scope === "user" ? homedir4() : projectBase(flags);
-  return join2(base, ".claude", "settings.json");
+  return join3(base, ".claude", "settings.json");
 }
 function shimPath() {
-  return join2(dirname(fileURLToPath2(import.meta.url)), "specops");
+  return join3(dirname2(fileURLToPath2(import.meta.url)), "specops");
 }
 var PROJECT_HOOK_COMMAND = '"${CLAUDE_PROJECT_DIR}/.claude/skills/specops/scripts/specops"';
 function hookCommand(scope) {
@@ -1558,7 +1762,7 @@ function readSettings(path) {
 }
 function writeSettings(path, settings) {
   try {
-    mkdirSync(dirname(path), { recursive: true });
+    mkdirSync(dirname2(path), { recursive: true });
     writeFileSync(path, `${JSON.stringify(settings, null, 2)}
 `, "utf8");
   } catch (error) {
@@ -1583,7 +1787,7 @@ function managedCommand(settings) {
   return void 0;
 }
 async function setupCommand(args) {
-  const { positionals, flags } = parseFlags(COMMAND, args, FLAG_SPEC);
+  const { positionals, flags } = parseFlags(COMMAND2, args, FLAG_SPEC2);
   const [topic, action, ...extra] = positionals;
   const carried = { scope: stringFlag(flags, "scope"), dir: stringFlag(flags, "dir") };
   if (topic !== "hooks") {
@@ -1688,9 +1892,9 @@ function status(scope, flags) {
     rows.push({ scope: "project", file: projectPath, ...describe(projectPath) });
   } else if (scope === void 0) {
     const dir = stringFlag(flags, "dir");
-    const root = dir ? resolve2(dir) : gitRoot();
+    const root = dir ? resolve4(dir) : gitRoot();
     if (root) {
-      const projectPath = join2(root, ".claude", "settings.json");
+      const projectPath = join3(root, ".claude", "settings.json");
       rows.push({ scope: "project", file: projectPath, ...describe(projectPath) });
     } else {
       rows.push({ scope: "project", file: "(cwd is not a git repo \u2014 pass --dir)", installed: "n/a" });
@@ -1739,13 +1943,14 @@ async function retiredHookCommand(args) {
 }
 
 // src/cli/cli.ts
-var VERSION = true ? "v1.7.0-7-g374ea3e" : "dev";
+var VERSION = true ? "v1.7.0-11-g91c7354" : "dev";
 var TOP_HELP = `usage: specops [command] [args] [flags]
 
 commands:
   (none)=home dashboard for the current repo's plans
   next        plans ordered by readiness (ready / awaiting / blocked)
   dag         Mermaid graph of the plans DAG
+  decisions   list and check the decision records in specs/decisions/
   setup hooks install / repair, report, or remove the SessionStart plans-dashboard hook
 
 flags: --help, -v/--version, --dir <path> (plans dir; default ./plans)
@@ -1753,22 +1958,27 @@ flags: --help, -v/--version, --dir <path> (plans dir; default ./plans)
 specops reads the plans/ directory of the current repo. It is a thin determinism
 layer over a files-first workflow \u2014 it computes readiness, ordering, the DAG, and
 hygiene warnings across all plan files; to read a single plan, open its file.
+It also checks the decision records in specs/decisions/ (ids, governs paths,
+supersession links).
 
 examples:
   specops
   specops next --include-in-progress
   specops dag --fence --direction LR
+  specops decisions
   specops setup hooks
 `;
 var COMMAND_HELP = {
   next: NEXT_HELP,
   dag: DAG_HELP,
+  decisions: DECISIONS_HELP,
   setup: SETUP_HELP
   // No entry for the retired `hook`: `hook … --help` must fail with the redirect too.
 };
 var COMMANDS = {
   next: nextCommand,
   dag: dagCommand,
+  decisions: decisionsCommand,
   setup: setupCommand,
   // Retired: renamed to `setup hooks`. Kept registered so it fails with a redirect.
   hook: retiredHookCommand
