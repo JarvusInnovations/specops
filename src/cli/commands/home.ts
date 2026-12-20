@@ -4,6 +4,7 @@ import { renderObject, renderList, renderLines, renderHelp, renderOutput } from 
 import { cliInvocation } from "../invocation.js";
 import { resolvePlansDir, collapseHome, summaryLine } from "./common.js";
 import { recentlyDone } from "../git.js";
+import { loadDecisions, decisionsDirFor, decisionsSummary } from "../decisions.js";
 
 /** How many recently-completed plans to surface in the dashboard. */
 const RECENT_DONE_LIMIT = 3;
@@ -93,14 +94,23 @@ export async function homeCommand(args: string[]): Promise<string> {
     );
   }
 
-  if (a.warnings.length) {
-    blocks.push(renderLines("warnings", a.warnings));
+  // Decision records beside the plans (`<root>/specs/decisions`): one tally
+  // line, plus their hygiene warnings. Omitted when the repo has none.
+  const d = loadDecisions(decisionsDirFor(dir));
+  if (d.decisions.length) {
+    blocks.push(renderObject({ decisions: decisionsSummary(d.decisions) }));
+  }
+
+  const warnings = [...a.warnings, ...d.warnings];
+  if (warnings.length) {
+    blocks.push(renderLines("warnings", warnings));
   }
 
   blocks.push(
     renderHelp([
       `Run \`${cli} next\` for the full readiness breakdown`,
       `Run \`${cli} dag --fence\` to visualize the dependency graph`,
+      ...(d.decisions.length || d.warnings.length ? [`Run \`${cli} decisions\` to list the decision records`] : []),
       `Run \`${cli} --help\` to see the full command list, or \`${cli} <command> --help\` for usage on any command`,
     ]),
   );
