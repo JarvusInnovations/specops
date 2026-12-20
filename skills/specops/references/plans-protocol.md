@@ -78,7 +78,9 @@ Use sub-headings for "Own specs" / "Upstream specs" when both are present.
 ## Approach
 Step-by-step strategy. Code sketches, key algorithms, module layout, interfaces.
 Detailed enough that someone else could pick it up; not so detailed it's just the
-code written twice.
+code written twice. If a decision record shaped the approach, link it in one line
+and do not restate its reasoning:
+Decisions: [0003 queue in Postgres](../specs/decisions/0003-queue-in-postgres.md).
 
 ## Validation
 - [ ] Concrete, testable criterion 1
@@ -129,12 +131,13 @@ The default lifecycle of a plan is **one branch and one PR, framed around the im
 
 1. **Start from the tracker.** The work is usually an issue (or a milestone criterion) in the project's issue tracker; link it in the plan's `issues:` field. Issues are where future work, priority, and dependencies between not-yet-started work live — see [Issues are the backlog](#issues-are-the-backlog).
 2. **Branch** off the integration branch (`develop`, `main`, or the project's equivalent), named for the feature — not for the spec.
-3. **Spec commits first.** Any change to desired state lands as `docs(specs):` commit(s), ordered ahead of every implementation commit that depends on it. The spec diff is the contract the reviewer reads first.
-4. **Author the plan** as a `plans/<slug>.md` commit (`status: planned` or `in-progress`). A small change that is already verified by the time you write it up may author its plan directly at `status: done` in the closeout commit — but the file still ships in the same PR.
-5. **Open the PR now, as a draft, titled for the feature.** At this point it holds only the spec and the plan. That is intended: the contract is reviewable before the code exists, on the very PR that will carry the code. It is *not* a spec-only PR — its future contains the implementation, and it does not merge until that implementation and the closeout are aboard.
-6. **Implement** to the spec, on the same branch.
-7. **Close out** in the last commit — see [The closeout commit](#the-closeout-commit). The closeout stays the branch tip through review (see [Updating implementation branches](#updating-implementation-branches)).
-8. **Mark the PR ready, get it reviewed, merge** with a real merge commit. The reviewer sees the contract (the spec diff), the conformance evidence (the implementation), and the plan's Validation in one place, ordered so the spec still leads.
+3. **Decision records before the spec.** If planning weighed real alternatives, each question gets a record in `specs/decisions/`, drafted during the planning conversation and committed ahead of the spec change it shaped, as `docs(specs): record decision NNNN, <slug>`. Most small changes have none. See the [decision record protocol](decisions-protocol.md).
+4. **Spec commits next.** Any change to desired state lands as `docs(specs):` commit(s), ordered ahead of every implementation commit that depends on it. The spec diff is the contract the reviewer reads first.
+5. **Author the plan** as a `plans/<slug>.md` commit (`status: planned` or `in-progress`). A small change that is already verified by the time you write it up may author its plan directly at `status: done` in the closeout commit — but the file still ships in the same PR.
+6. **Open the PR now, as a draft, titled for the feature.** At this point it holds only the decision records, the spec and the plan. That is intended: the contract is reviewable before the code exists, on the very PR that will carry the code. It is *not* a spec-only PR — its future contains the implementation, and it does not merge until that implementation and the closeout are aboard.
+7. **Implement** to the spec, on the same branch.
+8. **Close out** in the last commit — see [The closeout commit](#the-closeout-commit). The closeout stays the branch tip through review (see [Updating implementation branches](#updating-implementation-branches)).
+9. **Mark the PR ready, get it reviewed, merge** with a real merge commit. The reviewer sees the contract (the spec diff), the conformance evidence (the implementation), and the plan's Validation in one place, ordered so the spec still leads.
 
 **Merge completed plans.** A `planned` or `in-progress` plan on the integration branch is the exception, not the norm. Exactly two scenarios justify one:
 
@@ -153,6 +156,8 @@ Plans and specs do not replace the issue tracker. If they start to feel like the
 | Written when         | Whenever something is noticed                    | Before the behavior changes     | When the work starts              |
 | Lifetime             | Until closed                                     | For the life of the system      | Frozen at merge                   |
 | Dependencies between | Future work (issue links, epics, milestones)     | —                               | Work in flight (`depends:`)       |
+
+A fourth artifact sits beside these: the [decision record](decisions-protocol.md) in `specs/decisions/`. It answers *why this option and not the others*, is written while the options are being weighed, and is frozen once accepted.
 
 Consequences for the protocol:
 
@@ -305,13 +310,14 @@ Plans implement specs. Concretely:
 - **Plans don't propose specs.** Specs are decided through their own review process. A plan's job is execution against an already-agreed-on state.
 - **A merged spec is implemented or planned — never merely drafted.** On the main branch, every spec either matches the implementation or is claimed by a committed plan's `specs:` field (a `blocked` [proposal plan](#proposal-plans) counts). Because plans merge complete, "implemented" is the overwhelmingly common case; a `planned` plan on the integration branch is reserved for a bootstrap batch or a proposal (see [The feature branch](#the-feature-branch)). Specs still being designed live on a [draft planning PR](../SKILL.md#where-in-development-specs-live-the-draft-planning-pr) and merge together with their plan set. This is what lets the auditor treat every Table-1 gap as either planned motion or a violation — with no third "maybe it's just a draft" bucket.
 - **The spec-drift auditor reads `specs/`, never `plans/`.** Plans rot fast and are expected to. Specs are the auditable source of truth.
+- **Reasoning about options belongs in a decision record, not in the plan.** A plan's Approach says what will be done. Why that approach beat the alternatives goes in a [decision record](decisions-protocol.md) when alternatives were really weighed; Approach links to it in one line. A plan never lists a decision record under `specs:`.
 - **Durable judgment belongs in specs, not frozen in plan Notes.** Closeout Notes capture decisions and gotchas — but a plan freezes, and a *governing principle* buried in a frozen plan is invisible to the next agent, who will re-litigate it. If a decision made during the plan will shape *future* work (not just record what happened in this one), promote it to the relevant spec or `principles.md` through the spec-first flow (per "Specs come first" above), and let the plan Note just point to it. This is the plans-side of the standing vigilance in [specops: ALWAYS watch for decisions and principles that belong in a spec](../SKILL.md#always-watch-for-decisions-and-principles-that-belong-in-a-spec).
 
 ## After spec-complete
 
 Plans don't go away once the initial DAG completes. They become the standing workflow for every future feature:
 
-1. Update or add the relevant specs — `docs(specs):` commits at the head of the feature branch.
+1. Update or add the relevant specs — `docs(specs):` commits at the head of the feature branch, behind any [decision records](decisions-protocol.md) for the options weighed.
 2. Add a new plan declaring how to bring code to the spec.
 3. Implement, close out, open the PR, merge — the plan freezes.
 
@@ -359,7 +365,9 @@ Skips `done` and `cancelled` plans, then lists what's left in TOON sections:
 
 Within each section, plans are topologically sorted so the plans that unblock the most downstream work appear first. Running `specops` with no command prints a condensed dashboard of the same data (and is what the optional `specops setup hooks` SessionStart hook loads each session).
 
-Both commands compute over a shared parser/DAG-walker in `src/cli/plans.ts`. See [`src/cli/`](../src/cli/) in this skill; the determinism layer is files-first — to read a single plan, open its file.
+`specops decisions` lists and checks the decision records in `specs/decisions/`; see the [decision record protocol](decisions-protocol.md#how-the-cli-treats-records).
+
+`next` and `dag` compute over a shared parser/DAG-walker in `src/cli/plans.ts`. See [`src/cli/`](../src/cli/) in this skill; the determinism layer is files-first — to read a single plan, open its file.
 
 ## Worked example: closing a plan
 
