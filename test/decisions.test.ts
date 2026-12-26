@@ -2,7 +2,7 @@ import { test, expect, beforeAll, afterAll, setDefaultTimeout } from "bun:test";
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawnSync, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { loadDecisions, decisionsDirFor, decisionsSummary } from "../src/cli/decisions.js";
 
@@ -196,4 +196,97 @@ test("the dashboard carries a decisions line and the decision warnings", () => {
   expect(none.status).toBe(0);
   expect(none.stdout).not.toContain("decisions:");
   expect(none.stdout).not.toContain("specops decisions");
+});
+
+// --- The protocol's nevers: created as accepted, "reason not recorded" ---
+
+/** A record with enough body that git's rename detection can follow it. */
+const record = (status: string, extra = "") =>
+  fm([`status: ${status}`, "date: 2025-05-01", "governs: []"]) +
+  "\n## Question\nWhere do jobs wait?\n\n## Options\n\n### A: A table\n- **Buys:** no new service.\n- **Costs:** polling load.\n\n### B: A queue server\n- **Buys:** throughput.\n- **Costs:** a second service.\n\n## Choice\nA.\n" +
+  extra;
+
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "T",
+  GIT_AUTHOR_EMAIL: "t@example.com",
+  GIT_COMMITTER_NAME: "T",
+  GIT_COMMITTER_EMAIL: "t@example.com",
+};
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: GIT_ENV, stdio: "pipe" });
+
+let history: string;
+
+beforeAll(() => {
+  history = scaffold("history", {});
+  const dir = dirOf(history);
+  const write = (name: string, status: string) => writeFileSync(join(dir, name), record(status));
+  git(history, "init", "-q");
+
+  write("0001-reviewed.md", "proposed");
+  write("0002-born-accepted.md", "accepted");
+  write("0003-old-name.md", "proposed");
+  write("0004-old-accepted.md", "accepted");
+  git(history, "add", "-A");
+  git(history, "commit", "-q", "-m", "seed");
+
+  // 0001 is flipped after review; 0003 and 0004 are renamed, then 0003 is flipped
+  write("0001-reviewed.md", "accepted");
+  git(history, "mv", "specs/decisions/0003-old-name.md", "specs/decisions/0003-renamed.md");
+  git(history, "mv", "specs/decisions/0004-old-accepted.md", "specs/decisions/0004-renamed-accepted.md");
+  git(history, "commit", "-q", "-am", "flip 0001, rename 0003 and 0004");
+  write("0003-renamed.md", "accepted");
+  git(history, "commit", "-q", "-am", "flip 0003");
+
+  // not committed yet: one untracked accepted, one untracked proposed, one staged accepted
+  write("0005-untracked-accepted.md", "accepted");
+  write("0006-untracked-proposed.md", "proposed");
+  write("0007-staged-accepted.md", "accepted");
+  git(history, "add", "specs/decisions/0007-staged-accepted.md");
+});
+
+const createdAccepted = (slug: string) =>
+  `${slug}: created as accepted; a record starts proposed and is accepted after a person reviews it`;
+
+test("warns on a record whose first commit already says accepted, following renames", () => {
+  const { warnings } = loadDecisions(dirOf(history));
+  expect(warnings).toContain(createdAccepted("0002-born-accepted"));
+  expect(warnings).toContain(createdAccepted("0004-renamed-accepted"));
+  expect(warnings).not.toContain(createdAccepted("0001-reviewed"));
+  expect(warnings).not.toContain(createdAccepted("0003-renamed"));
+});
+
+test("an uncommitted record is judged by its working-tree status", () => {
+  const { warnings } = loadDecisions(dirOf(history));
+  expect(warnings).toContain(createdAccepted("0005-untracked-accepted"));
+  expect(warnings).toContain(createdAccepted("0007-staged-accepted"));
+  expect(warnings).not.toContain(createdAccepted("0006-untracked-proposed"));
+  expect(warnings.filter((w) => w.includes("created as accepted"))).toHaveLength(4);
+});
+
+test("the created-as-accepted check is skipped outside git and in a shallow clone", () => {
+  // the CLEAN fixture has accepted records and no git repository
+  expect(loadDecisions(dirOf(clean)).warnings).toEqual([]);
+
+  const shallow = join(base, "shallow");
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${history}`, shallow], { stdio: "pipe" });
+  const { warnings } = loadDecisions(dirOf(shallow));
+  expect(warnings.some((w) => w.includes("created as accepted"))).toBe(false);
+});
+
+test('warns on a record that says "reason not recorded"', () => {
+  const root = scaffold("filler", {
+    "0001-filled.md": record("proposed", "\n- B lost: Reason not recorded.\n"),
+    "0002-honest.md": record("proposed", "\n- B lost: it adds a second service.\n"),
+  });
+  const { warnings } = loadDecisions(dirOf(root));
+  expect(warnings).toEqual([
+    '0001-filled: says "reason not recorded"; ask why the option lost, or there is no record',
+  ]);
+});
+
+test("`specops decisions` reports a record created as accepted without changing the exit code", () => {
+  const r = run(["decisions"], history);
+  expect(r.status).toBe(0);
+  expect(r.stdout).toContain("0002-born-accepted: created as accepted");
 });
