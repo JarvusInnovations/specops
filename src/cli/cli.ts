@@ -25,7 +25,7 @@ specops reads the plans/ directory of the current repo. It is a thin determinism
 layer over a files-first workflow — it computes readiness, ordering, the DAG, and
 hygiene warnings across all plan files; to read a single plan, open its file.
 It also checks the decision records in specs/decisions/ (ids, governs paths,
-supersession links).
+supersession links, records created as accepted, "reason not recorded").
 
 examples:
   specops

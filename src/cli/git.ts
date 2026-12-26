@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { basename, dirname } from "node:path";
 
 /**
  * Recency of plan completions, derived from git history — not commit messages.
@@ -91,4 +92,53 @@ export function recentlyDone(plansDir: string, doneSlugs: string[], limit: numbe
   }
 
   return results;
+}
+
+/**
+ * Whether git can answer history questions about `dir`: inside a work tree and
+ * not a shallow clone. A shallow clone makes the oldest commit it has look like
+ * the one that added every file, so history checks are skipped there.
+ */
+export function historyAvailable(dir: string): boolean {
+  try {
+    const out = execFileSync("git", ["rev-parse", "--is-inside-work-tree", "--is-shallow-repository"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const [inside, shallow] = out.trim().split("\n");
+    return inside === "true" && shallow === "false";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The `status:` a file had in the commit that first added it, following
+ * renames. Returns `undefined` when git has no commit that adds the file (it is
+ * untracked or only staged), and `null` when the added version had no status
+ * line. Callers check `historyAvailable` first; any git failure is `undefined`.
+ */
+export function statusWhenAdded(file: string): string | null | undefined {
+  let out: string;
+  try {
+    out = execFileSync(
+      "git",
+      ["log", "--follow", "--diff-filter=A", "-p", "-U0", "--no-color", `--format=${UNIT}%H`, "--", basename(file)],
+      {
+        cwd: dirname(file),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        maxBuffer: 8 * 1024 * 1024,
+      },
+    );
+  } catch {
+    return undefined;
+  }
+  // Newest first: the last commit block is the original add.
+  const blocks = out.split(UNIT).filter((b) => b.trim() !== "");
+  const first = blocks[blocks.length - 1];
+  if (first === undefined) return undefined;
+  const m = first.match(/^\+status:[ \t]*["']?([^"'\s#]*)/m);
+  return m ? m[1]! : null;
 }
