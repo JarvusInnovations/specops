@@ -399,7 +399,7 @@ For each hit: a `planned` plan may need its scope, approach, or validation revis
 
 ### Decisions
 
-- `scripts/specops decisions [--status proposed|accepted|superseded] [--dir <path>]` — List the decision records in specs/decisions/ and check them: ids are unique, every governs path exists, and each supersession links both ways.
+- `scripts/specops decisions [--status proposed|accepted|superseded] [--dir <path>]` — List the decision records in specs/decisions/ and check them: ids are unique, every governs path exists, each supersession links both ways, no record was created as accepted, and none says "reason not recorded".
 
 ### Session
 
