@@ -988,6 +988,7 @@ function joinDeps(c) {
 
 // src/cli/git.ts
 import { execFileSync } from "node:child_process";
+import { basename as basename3, dirname } from "node:path";
 var UNIT = "";
 function recentlyDone(plansDir, doneSlugs, limit) {
   if (doneSlugs.length === 0 || limit <= 0) return [];
@@ -1044,12 +1045,48 @@ function recentlyDone(plansDir, doneSlugs, limit) {
   }
   return results;
 }
+function historyAvailable(dir) {
+  try {
+    const out = execFileSync("git", ["rev-parse", "--is-inside-work-tree", "--is-shallow-repository"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+    const [inside, shallow] = out.trim().split("\n");
+    return inside === "true" && shallow === "false";
+  } catch {
+    return false;
+  }
+}
+function statusWhenAdded(file) {
+  let out;
+  try {
+    out = execFileSync(
+      "git",
+      ["log", "--follow", "--diff-filter=A", "-p", "-U0", "--no-color", `--format=${UNIT}%H`, "--", basename3(file)],
+      {
+        cwd: dirname(file),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        maxBuffer: 8 * 1024 * 1024
+      }
+    );
+  } catch {
+    return void 0;
+  }
+  const blocks = out.split(UNIT).filter((b) => b.trim() !== "");
+  const first = blocks[blocks.length - 1];
+  if (first === void 0) return void 0;
+  const m = first.match(/^\+status:[ \t]*["']?([^"'\s#]*)/m);
+  return m ? m[1] : null;
+}
 
 // src/cli/decisions.ts
-import { existsSync as existsSync2, readdirSync as readdirSync2, statSync as statSync2 } from "node:fs";
-import { basename as basename3, dirname, join as join2, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync2, readdirSync as readdirSync2, readFileSync as readFileSync2, statSync as statSync2 } from "node:fs";
+import { basename as basename4, dirname as dirname2, join as join2, resolve as resolve2 } from "node:path";
 var VALID_DECISION_STATUSES = ["proposed", "accepted", "superseded"];
 var FILENAME = /^(\d{4})-[a-z0-9][a-z0-9-]*$/;
+var FILLER = /reason not recorded/i;
 function refId(ref) {
   const m = ref.match(/^(\d+)/);
   return m ? m[1].padStart(4, "0") : ref;
@@ -1070,7 +1107,7 @@ function parseListOrScalar(block, key) {
 function parseDecision(filePath) {
   const fm = readFrontmatter(filePath);
   if (fm === null) return null;
-  const slug = basename3(filePath, ".md");
+  const slug = basename4(filePath, ".md");
   const m = slug.match(/^(\d+)-/);
   return {
     id: m ? m[1] : "",
@@ -1087,7 +1124,7 @@ function decisionsDirExists(dir) {
   return existsSync2(dir) && statSync2(dir).isDirectory();
 }
 function decisionsDirFor(plansDir) {
-  return join2(dirname(resolve2(plansDir)), "specs", "decisions");
+  return join2(dirname2(resolve2(plansDir)), "specs", "decisions");
 }
 function loadDecisions(dir, root = resolve2(dir, "..", "..")) {
   const decisions = [];
@@ -1149,6 +1186,22 @@ function loadDecisions(dir, root = resolve2(dir, "..", "..")) {
         warnings.push(`${d.slug}: supersedes "${ref}" which has no record`);
       } else if (old.status !== "superseded" && d.status === "accepted") {
         warnings.push(`${d.slug}: supersedes ${old.slug}, which is still "${old.status}"`);
+      }
+    }
+  }
+  for (const d of decisions) {
+    if (FILLER.test(readFileSync2(d.file, "utf8"))) {
+      warnings.push(`${d.slug}: says "reason not recorded"; ask why the option lost, or there is no record`);
+    }
+  }
+  if (historyAvailable(dir)) {
+    for (const d of decisions) {
+      const added = statusWhenAdded(d.file);
+      const createdAs = added === void 0 ? d.status : added;
+      if (createdAs === "accepted") {
+        warnings.push(
+          `${d.slug}: created as accepted; a record starts proposed and is accepted after a person reviews it`
+        );
       }
     }
   }
@@ -1550,6 +1603,12 @@ Checks (reported under warnings):
   a superseded record names a successor that exists and whose supersedes
     points back
   record ids are unique
+  a record was not created as accepted (the status in the commit that added
+    it, following renames; an uncommitted file by its current status;
+    skipped outside git and in shallow clones)
+  a record does not say "reason not recorded"
+
+Warnings do not change the exit code.
 
 flags:
   --dir <path>      decisions directory (default ./specs/decisions; also positional)
@@ -1580,7 +1639,7 @@ async function decisionsCommand(args) {
     return renderOutput2([
       renderObject({ decisions: `no decisions directory at ${collapseHome2(dir)}` }),
       renderHelp([
-        "Write the first record as specs/decisions/0001-<slug>.md when a real choice between options comes up (see references/decisions-protocol.md)"
+        "No records is a normal state. Write specs/decisions/0001-<slug>.md only when a discussion passes the three gates (see references/decisions-protocol.md)"
       ])
     ]);
   }
@@ -1619,9 +1678,9 @@ async function decisionsCommand(args) {
 }
 
 // src/cli/commands/setup.ts
-import { readFileSync as readFileSync2, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync as readFileSync3, writeFileSync, mkdirSync } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { dirname as dirname2, join as join3, resolve as resolve4 } from "node:path";
+import { dirname as dirname3, join as join3, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { execSync } from "node:child_process";
 var SETUP_HELP = `usage: specops setup hooks           [--scope user|project] [--dir <path>]
@@ -1722,7 +1781,7 @@ function settingsPath(scope, flags) {
   return join3(base, ".claude", "settings.json");
 }
 function shimPath() {
-  return join3(dirname2(fileURLToPath2(import.meta.url)), "specops");
+  return join3(dirname3(fileURLToPath2(import.meta.url)), "specops");
 }
 var PROJECT_HOOK_COMMAND = '"${CLAUDE_PROJECT_DIR}/.claude/skills/specops/scripts/specops"';
 function hookCommand(scope) {
@@ -1734,7 +1793,7 @@ function isPlainObject2(value) {
 function readSettings(path) {
   let raw;
   try {
-    raw = readFileSync2(path, "utf8");
+    raw = readFileSync3(path, "utf8");
   } catch (error) {
     if (error.code === "ENOENT") return void 0;
     throw new AxiError(`Could not read ${path}: ${messageOf(error)}`, "CONFIG_UNREADABLE", [
@@ -1762,7 +1821,7 @@ function readSettings(path) {
 }
 function writeSettings(path, settings) {
   try {
-    mkdirSync(dirname2(path), { recursive: true });
+    mkdirSync(dirname3(path), { recursive: true });
     writeFileSync(path, `${JSON.stringify(settings, null, 2)}
 `, "utf8");
   } catch (error) {
@@ -1943,7 +2002,7 @@ async function retiredHookCommand(args) {
 }
 
 // src/cli/cli.ts
-var VERSION = true ? "v1.7.0-11-g91c7354" : "dev";
+var VERSION = true ? "v1.7.0-16-g0cb09bf" : "dev";
 var TOP_HELP = `usage: specops [command] [args] [flags]
 
 commands:
@@ -1959,7 +2018,7 @@ specops reads the plans/ directory of the current repo. It is a thin determinism
 layer over a files-first workflow \u2014 it computes readiness, ordering, the DAG, and
 hygiene warnings across all plan files; to read a single plan, open its file.
 It also checks the decision records in specs/decisions/ (ids, governs paths,
-supersession links).
+supersession links, records created as accepted, "reason not recorded").
 
 examples:
   specops

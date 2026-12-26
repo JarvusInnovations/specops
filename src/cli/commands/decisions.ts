@@ -26,6 +26,12 @@ Checks (reported under warnings):
   a superseded record names a successor that exists and whose supersedes
     points back
   record ids are unique
+  a record was not created as accepted (the status in the commit that added
+    it, following renames; an uncommitted file by its current status;
+    skipped outside git and in shallow clones)
+  a record does not say "reason not recorded"
+
+Warnings do not change the exit code.
 
 flags:
   --dir <path>      decisions directory (default ./specs/decisions; also positional)
@@ -58,7 +64,7 @@ export async function decisionsCommand(args: string[]): Promise<string> {
     return renderOutput([
       renderObject({ decisions: `no decisions directory at ${collapseHome(dir)}` }),
       renderHelp([
-        "Write the first record as specs/decisions/0001-<slug>.md when a real choice between options comes up (see references/decisions-protocol.md)",
+        "No records is a normal state. Write specs/decisions/0001-<slug>.md only when a discussion passes the three gates (see references/decisions-protocol.md)",
       ]),
     ]);
   }

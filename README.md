@@ -31,7 +31,7 @@ Spec-only PRs are not a thing here. The two cases where an unfinished plan sits 
 | **Read by** | People, to decide what's next | Agents, every time they touch that area; people, when they need the agreed behavior | Agents and reviewers while the work is open; nobody after it freezes |
 | **Lives** | Until closed | For the life of the system | Frozen at merge |
 
-The reasoning behind a choice has its own home. When planning weighs real alternatives, the agent drafts a **decision record** in `specs/decisions/` during the conversation: the options, what each buys and costs, the one that won, and why the others lost. It is frozen once accepted, and the spec rule it shaped links to it. A later agent that thinks of a rejected option finds it was already weighed.
+The reasoning behind a choice has its own home. When a planning discussion really explored a question whose reasoning would land nowhere else and whose answer outlives the work, the agent drafts a **decision record** in `specs/decisions/` during the conversation: the options, what each buys and costs, the one that won, and why the others lost. Records are rare, and a repository with none is normal. A person who took part reviews it before it is accepted and frozen, and the spec rule it shaped links to it. A later agent that thinks of a rejected option finds it was already weighed.
 
 A spec carries its own **why**: decisive principles, written down in `specs/principles.md` and referenced into the specs they govern, so the cases no rule enumerated get resolved the way the author would have. And **spec↔code drift is a bug, not debt**: when the two diverge the spec is the authority until a review says otherwise, and a drift auditor keeps them honest.
 

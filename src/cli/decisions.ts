@@ -6,11 +6,14 @@
  * decisions protocol defines (status, date, supersedes, superseded_by, governs).
  *
  * The checks are the cross-file ones an agent can't reliably do by eye: ids are
- * unique, every `governs` path exists, and a supersession links both ways.
+ * unique, every `governs` path exists, and a supersession links both ways. Two
+ * more guard the protocol's nevers: a record must not be created as `accepted`
+ * (read from git history), and must not say "reason not recorded".
  */
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { readFrontmatter, parseList } from "./plans.js";
+import { historyAvailable, statusWhenAdded } from "./git.js";
 
 export const VALID_DECISION_STATUSES = ["proposed", "accepted", "superseded"] as const;
 
@@ -33,6 +36,7 @@ export interface DecisionsResult {
 }
 
 const FILENAME = /^(\d{4})-[a-z0-9][a-z0-9-]*$/;
+const FILLER = /reason not recorded/i;
 
 /** The leading number of a record reference, so `0007` and `0007-queue-in-postgres` name the same record. */
 function refId(ref: string): string {
@@ -165,6 +169,28 @@ export function loadDecisions(dir: string, root: string = resolve(dir, "..", "..
         warnings.push(`${d.slug}: supersedes "${ref}" which has no record`);
       } else if (old.status !== "superseded" && d.status === "accepted") {
         warnings.push(`${d.slug}: supersedes ${old.slug}, which is still "${old.status}"`);
+      }
+    }
+  }
+
+  // Never filled with "reason not recorded": ask, or there is no record.
+  for (const d of decisions) {
+    if (FILLER.test(readFileSync(d.file, "utf8"))) {
+      warnings.push(`${d.slug}: says "reason not recorded"; ask why the option lost, or there is no record`);
+    }
+  }
+
+  // Never created as accepted: the commit that added the file (following
+  // renames) must carry `proposed`. A file with no such commit yet is judged by
+  // its working-tree status. Skipped outside git and in shallow clones.
+  if (historyAvailable(dir)) {
+    for (const d of decisions) {
+      const added = statusWhenAdded(d.file);
+      const createdAs = added === undefined ? d.status : added;
+      if (createdAs === "accepted") {
+        warnings.push(
+          `${d.slug}: created as accepted; a record starts proposed and is accepted after a person reviews it`,
+        );
       }
     }
   }
